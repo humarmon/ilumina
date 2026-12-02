@@ -109,12 +109,25 @@ function decodeDots(dots){
     for(let i=1;i<o.length;i++){if(o[i].y-o[i-1].y>1.45*p){gs.push(cur);cur=[o[i]];}else cur.push(o[i]);}
     gs.push(cur);
     const taken=new Set();let got=0;
-    for(const g of gs){
-      if(g.length<3)continue;
+    // si un grupo es demasiado alto (dos líneas unidas por algún punto suelto) se corta por el valle de densidad vertical
+    const trocear=(g,prof)=>{
+      if(g.length<3)return [];
       const ys=g.map(q=>q.y).sort((u,v)=>u-v),k4=Math.floor(ys.length*0.04),spread=ys[ys.length-1-k4]-ys[k4];
       const wd=Math.max(...g.map(q=>q.x))-Math.min(...g.map(q=>q.x));
-      if(spread>2.5*p+0.015*wd)continue;
-      groups.push({pts:g,tg:t});got++;g.forEach(q=>taken.add(q.ox+','+q.oy));
+      if(spread<=2.5*p+0.015*wd)return [g];
+      if(prof>3||g.length<12)return [];
+      const y0=ys[0],bw=p/3,nb=Math.floor((ys[ys.length-1]-y0)/bw)+1,h=new Array(nb).fill(0);
+      for(const q of g)h[Math.floor((q.y-y0)/bw)]++;
+      const mx=Math.max(...h);let bi=-1,bs=1e9;
+      for(let i=2;i<nb-2;i++){const v=h[i-1]+h[i]+h[i+1];if(v<bs&&Math.min(i,nb-1-i)>=3){bs=v;bi=i;}}
+      if(bi<0||bs>0.35*mx*3)return [];
+      const cut=y0+(bi+0.5)*bw;
+      return trocear(g.filter(q=>q.y<cut),prof+1).concat(trocear(g.filter(q=>q.y>=cut),prof+1));
+    };
+    for(const g0 of gs){
+      for(const g of trocear(g0,0)){
+        groups.push({pts:g,tg:t});got++;g.forEach(q=>taken.add(q.ox+','+q.oy));
+      }
     }
     if(!got)failed.push(best.a);
     rest=rest.filter(q=>!taken.has(q.ox+','+q.oy));
