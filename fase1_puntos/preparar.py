@@ -24,7 +24,7 @@ def lado_anillas(a):
     if not L and not R: return None,0
     if len(R)>len(L): return 'R',int(min(FRANJA*w,(w-min(x0 for x0,x1 in R))+0.05*w))
     return 'L',int(min(FRANJA*w,max(x1 for x0,x1 in L)+0.05*w))
-def es_braille(a): return a.shape[1]>=1800 and (a<140).mean()<0.06   # imágenes pequeñas o muy oscuras/grises = no son páginas
+def es_braille(a): return a.shape[1]>=1200 and (a<140).mean()<0.06   # imágenes pequeñas o muy oscuras/grises = no son páginas
 def main(pdf,work):
     os.makedirs(work,exist_ok=True); subprocess.run(['pdfimages','-j',pdf,os.path.join(work,'raw')],check=True)
     info={}
