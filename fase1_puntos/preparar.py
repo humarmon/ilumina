@@ -24,13 +24,23 @@ def lado_anillas(a):
     if not L and not R: return None,0
     if len(R)>len(L): return 'R',int(min(FRANJA*w,(w-min(x0 for x0,x1 in R))+0.05*w))
     return 'L',int(min(FRANJA*w,max(x1 for x0,x1 in L)+0.05*w))
+def aplanar(a):
+    """Quita el degradado de luz (fotos con luz lateral): resta el fondo local y lo lleva a ~245."""
+    from PIL import ImageFilter
+    h,w=a.shape; k=max(1,w//200)
+    pq=Image.fromarray(a).resize((w//k,h//k),Image.BILINEAR).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(12))
+    bg=np.array(pq.resize((w,h),Image.BILINEAR),dtype=np.float32)
+    return np.clip(a.astype(np.float32)-bg+245,0,255).astype(np.uint8)
 def es_braille(a): return a.shape[1]>=1200 and (a<140).mean()<0.06   # imágenes pequeñas o muy oscuras/grises = no son páginas
 def main(pdf,work):
     os.makedirs(work,exist_ok=True); subprocess.run(['pdfimages','-j',pdf,os.path.join(work,'raw')],check=True)
     info={}
     for k,f in enumerate(sorted(glob.glob(os.path.join(work,'raw-*.jpg')))):
         a=np.array(Image.open(f).convert('L'),dtype=np.uint8); h,w=a.shape
-        if not es_braille(a): print('pagina',k,'no es braille: se salta'); continue
+        if not es_braille(a):
+            a2=aplanar(a)       # fotos con luz lateral: el degradado parece 'página oscura'
+            if es_braille(a2): a=a2; print('pagina',k,'luz desigual: fondo aplanado')
+            else: print('pagina',k,'no es braille: se salta'); continue
         side,m=lado_anillas(a); girada=side=='R'
         if girada: a=np.ascontiguousarray(a[::-1,::-1])   # giro de 180°
         fondo=int(np.median(a[a>200])) if (a>200).any() else 250
