@@ -24,7 +24,7 @@ def main(pdf,salida,work=None):
             orig=open(fr,'rb').read(); a=np.frombuffer(orig,np.uint8).reshape(H,W)
             open(fr,'wb').write(np.ascontiguousarray(a[::-1,::-1]).tobytes())
             r2=detectar(i); sc2=dudosas(r2.stdout)
-            if sc2<sc-0.05:
+            if sc2<0.5*sc and sc2<0.10:
                 Image.fromarray(np.ascontiguousarray(a[::-1,::-1])).save(os.path.join(work,'n%d.png'%i)); r=r2
                 print('pagina',i,'estaba del revés: girada 180° (dudosas %.2f -> %.2f)'%(sc,sc2))
             else:
