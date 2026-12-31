@@ -44,6 +44,7 @@ def main(pdf,work):
         side,m=lado_anillas(a); girada=side=='R'
         if girada: a=np.ascontiguousarray(a[::-1,::-1])   # giro de 180°
         fondo=int(np.median(a[a>200])) if (a>200).any() else 250
+        open(os.path.join(work,'n%d.nomask.raw'%k),'wb').write(a.tobytes())   # copia sin borrar franjas (para láminas giradas 90°)
         b=int(0.025*w); a[:,:b]=fondo; a[:,w-b:]=fondo   # bordes laterales (sombras, manchas del escáner): nunca hay braille a menos del 2,5 %
         if side: a[:,:m]=fondo      # sin anillas visibles (escaneo recortado) no se borra nada: el texto puede llegar al borde
         open(os.path.join(work,'n%d.raw'%k),'wb').write(a.tobytes()); json.dump([w,h],open(os.path.join(work,'n%d.dim'%k),'w'))
