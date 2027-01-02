@@ -31,7 +31,9 @@ def aplanar(a):
     pq=Image.fromarray(a).resize((w//k,h//k),Image.BILINEAR).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(12))
     bg=np.array(pq.resize((w,h),Image.BILINEAR),dtype=np.float32)
     return np.clip(a.astype(np.float32)-bg+245,0,255).astype(np.uint8)
-def es_braille(a): return a.shape[1]>=1200 and (a<140).mean()<0.06   # imágenes pequeñas o muy oscuras/grises = no son páginas
+def es_braille(a):
+    # imágenes pequeñas o muy oscuras/grises = no son páginas; las láminas apaisadas llevan figuras rellenas (mucho negro) y se admiten hasta el 30 %
+    return a.shape[1]>=1200 and (a<140).mean()<(0.30 if a.shape[1]>a.shape[0] else 0.06)
 def main(pdf,work):
     os.makedirs(work,exist_ok=True); subprocess.run(['pdfimages','-j',pdf,os.path.join(work,'raw')],check=True)
     info={}

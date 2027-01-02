@@ -22,23 +22,45 @@ def main(pdf,salida,work=None):
     def leer_pie(i):
         """Lee la franja superior (pie en braille) sola: el relleno de puntos de las figuras distorsiona la medida del punto en la página completa."""
         W1,H1=json.load(open(os.path.join(work,'n%d.dim'%i))); a1=np.frombuffer(open(os.path.join(work,'n%d.raw'%i),'rb').read(),np.uint8).reshape(H1,W1).copy()
-        fondo=int(np.median(a1[a1>200])) if (a1>200).any() else 250; a1[int(0.12*H1):,:]=fondo
+        fondo=int(np.median(a1[a1>200])) if (a1>200).any() else 250; a1[int(0.16*H1):,:]=fondo
+        # agujeros negros de las anillas: su respuesta es enorme, sube el umbral relativo y el detector pierde puntos débiles del pie
+        from scipy import ndimage as ndi
+        lab,nl=ndi.label(a1<90)
+        for sl,idx in zip(ndi.find_objects(lab),range(1,nl+1)):
+            m=lab[sl]==idx; ar=int(m.sum()); hh,ww=m.shape
+            if 500<ar<6000 and 0.6<ww/hh<1.7 and ar/(hh*ww)>0.6: a1[sl][m]=fondo
         cap=work.rstrip('/')+'_pie'; os.makedirs(cap,exist_ok=True)
         open(os.path.join(cap,'n%d.raw'%i),'wb').write(a1.tobytes()); json.dump([W1,H1],open(os.path.join(cap,'n%d.dim'%i),'w'))
         run(['node',os.path.join(RAIZ,'fase1_puntos','detectar_basico.js'),str(i)],env=dict(os.environ,WORK=cap),capture_output=True,text=True)
         f=os.path.join(work,'res%d.json'%i); d=json.load(open(f)); c=json.load(open(os.path.join(cap,'res%d.json'%i)))
         def mala(ls): 
-            t=''.join(l['text'] for l in ls if l['y']<0.12*H1).replace(' ',''); return sum(c in '�●□' for c in t)/max(len(t),1) if len(t)>=8 else 1.0
+            t=''.join(l['text'] for l in ls if l['y']<0.16*H1).replace(' ',''); return sum(c in '�●□' for c in t)/max(len(t),1) if len(t)>=8 else 1.0
         arriba=c['lines'] if mala(c['lines'])<mala(d['lines']) else d['lines']      # se queda con la lectura del pie que sale mejor
-        arriba=[l for l in arriba if l['y']<0.12*H1 and sum(ch in '�●□' for ch in l['text'])<0.5*max(len(l['text'].replace(' ','')),1)]
-        d['lines']=arriba+[l for l in d['lines'] if l['y']>=0.12*H1]; json.dump(d,open(f,'w'))
+        arriba=[l for l in arriba if l['y']<0.16*H1 and sum(ch in '�●□' for ch in l['text'])<0.5*max(len(l['text'].replace(' ','')),1)]
+        d['lines']=arriba+[l for l in d['lines'] if l['y']>=0.16*H1]; json.dump(d,open(f,'w'))
+    ESPERADO=[('46',''),('123','L'),('12356','á'),('134','m'),('24','i'),('1345','n'),('1','a'),('',' '),('3456',''),('125','8'),('3','.')]   # "Lámina 8."
+    def reparar_pie(l):
+        """El pie de las láminas es siempre 'Lámina 8.N': si las celdas leídas solo tienen puntos de MENOS respecto a lo esperado, se completan."""
+        c=l['cells']
+        if len(c)<len(ESPERADO): return
+        ok=0
+        for x,(pat,ch) in zip(c,ESPERADO):
+            if pat=='' : ok+= (x['pat']=='' ); continue
+            if x['pat'] and set(x['pat'])<=set(pat): ok+=1
+            else: return
+        if ok<len(ESPERADO)-1: return
+        for x,(pat,ch) in zip(c,ESPERADO):
+            if pat: x['pat']=pat; x['ch']=ch; x['unsure']=False
+        l['text']=''.join(x['ch'] for x in c)
     def filtrar_lamina(i):
         """En láminas (apaisadas) quita las 'líneas' que en realidad son el relleno de puntos de las figuras o ruido del borde."""
         f=os.path.join(work,'res%d.json'%i); d=json.load(open(f)); H1=info[str(i)]['h']; K=[]
         for l in d['lines']:
+            if l['y']<0.16*H1: reparar_pie(l)
+        for l in d['lines']:
             t=l['text'].replace(' ',''); 
             if not t: continue
-            if l['y']<0.12*H1: K.append(l); continue            # pie / cabecera: se conserva
+            if l['y']<0.16*H1: K.append(l); continue            # pie / cabecera: se conserva
             if l['y']>0.93*H1: continue                           # borde inferior: ruido de la hoja de debajo
             palabras=[w for w in l['text'].split() if len(w)>=4 and w.isalpha() and any(c in 'aeiouáéíóúAEIOU' for c in w) and len(set(w.lower()))>=3 and 'cc' not in w.lower()]
             if not palabras: continue                              # relleno de figuras: no es texto
@@ -64,7 +86,7 @@ def main(pdf,salida,work=None):
         # láminas apaisadas: el pie en braille debe quedar ARRIBA (los agujeros de las anillas arriba); si está abajo se gira 180°
         if info[str(i)]['w']>info[str(i)]['h']:
             W1,H1=json.load(open(os.path.join(work,'n%d.dim'%i))); d=json.load(open(os.path.join(work,'res%d.json'%i)))['dots']
-            top=sum(1 for q in d if q[1]<0.12*H1); bot=sum(1 for q in d if q[1]>0.88*H1)
+            top=sum(1 for q in d if q[1]<0.16*H1); bot=sum(1 for q in d if q[1]>0.88*H1)
             if bot>=10 and bot>=2*top:
                 a1=np.frombuffer(open(os.path.join(work,'n%d.raw'%i),'rb').read(),np.uint8).reshape(H1,W1); b1=np.rot90(a1,2)
                 poner(i,b1); Image.fromarray(np.ascontiguousarray(b1)).save(os.path.join(work,'n%d.png'%i)); r=detectar(i)
